@@ -1,20 +1,20 @@
 """TREC06c 数据集加载模块。
 
-仅依赖 pandas（其余使用 Python 内置 open/字符串与 bytes.decode），
-将 ``dataset/full/index`` 中的标签与对应的无后缀邮件正文加载为 DataFrame。
+依赖 pandas 与标准库 pathlib，将 ``dataset/full/index`` 中的标签
+与对应的无后缀邮件正文加载为 DataFrame。
 
 注意：由于不使用 base64/html 模块，base64 编码的正文和 HTML 实体不会被还原。
 """
 
+from pathlib import Path
+
 import pandas as pd
 
-# __file__: .../email-classifier/src/email_classifier/data.py
-_MODULE_DIR = __file__.replace("\\", "/").rsplit("/", 1)[0]
-_PROJECT_ROOT = _MODULE_DIR.rsplit("/", 2)[0]
-DEFAULT_INDEX_PATH = _PROJECT_ROOT + "/dataset/full/index"
+# src/email_classifier/data.py -> email-classifier/
+DEFAULT_INDEX_PATH = Path(__file__).resolve().parents[2] / "dataset" / "full" / "index"
 
 
-def load_data(index_path=None) -> pd.DataFrame:
+def load_data(index_path: str | Path | None = None) -> pd.DataFrame:
     """加载 ``dataset/full/index``，返回包含 label 和 content 两列的 DataFrame。
 
     Args:
@@ -25,13 +25,12 @@ def load_data(index_path=None) -> pd.DataFrame:
             label   -- 1 表示 spam，0 表示 ham
             content -- 清洗后的邮件正文字符串
     """
-    index_path = (
-        DEFAULT_INDEX_PATH if index_path is None else str(index_path).replace("\\", "/")
-    )
-    base = index_path.rsplit("/", 1)[0]
+    index_file = Path(index_path) if index_path is not None else DEFAULT_INDEX_PATH
+    index_file = index_file.resolve()
+    base = index_file.parent
 
     df = pd.read_csv(
-        index_path,
+        index_file,
         sep=r"\s+",
         header=None,
         names=["label", "rel_path"],
@@ -40,8 +39,11 @@ def load_data(index_path=None) -> pd.DataFrame:
     df["label"] = df["label"].str.lower().map({"spam": 1, "ham": 0})
 
     def read_text(rel: str) -> str:
-        with open(base + "/" + rel.replace("\\", "/"), "rb") as f:
-            raw = f.read()
+        # 索引里的路径是相对 index 所在目录的，如 ../data/000/000
+        path = (base / rel).resolve()
+        if not path.exists():
+            return ""
+        raw = path.read_bytes()
         for enc in ("gb18030", "utf-8"):
             try:
                 return raw.decode(enc)
