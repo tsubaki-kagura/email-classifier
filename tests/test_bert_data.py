@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+"""BERT 数据清洗和分层划分的单元测试。"""
+
 import tempfile
 import unittest
 from pathlib import Path
@@ -16,7 +18,10 @@ from email_classifier.bert.data import (
 
 
 class DataTests(unittest.TestCase):
+    """验证去重、标签统计、可复现划分和快速采样。"""
+
     def test_load_data_cleans_empty_and_duplicate_rows(self) -> None:
+        """空正文应被删除，完全相同的正文只保留第一次出现。"""
         with tempfile.TemporaryDirectory() as temporary_dir:
             path = Path(temporary_dir) / "emails.csv"
             pd.DataFrame(
@@ -40,6 +45,7 @@ class DataTests(unittest.TestCase):
             self.assertEqual(dataframe.columns.tolist(), ["label", "content"])
 
     def test_split_is_stratified_deterministic_and_disjoint(self) -> None:
+        """检查类别比例、随机可复现性以及三个集合互不重叠。"""
         dataframe = pd.DataFrame(
             {
                 "label": [0] * 30 + [1] * 30,
@@ -61,6 +67,7 @@ class DataTests(unittest.TestCase):
         pd.testing.assert_frame_equal(test, test_again)
 
     def test_limit_data_keeps_both_labels(self) -> None:
+        """烟雾测试抽样后仍必须同时包含正常邮件和垃圾邮件。"""
         dataframe = pd.DataFrame(
             {
                 "label": [0] * 100 + [1] * 50,

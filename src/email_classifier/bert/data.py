@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+"""数据读取、标签校验、去重与分层划分。"""
+
 import random
 from pathlib import Path
 
@@ -10,6 +12,8 @@ from .config import LABEL_NAMES, LABEL_TO_ID
 
 
 class EmailDataset(Dataset):
+    """把 DataFrame 包装成 PyTorch 数据集，每项返回文本和数字标签。"""
+
     def __init__(self, dataframe: pd.DataFrame) -> None:
         self.texts = dataframe["content"].astype(str).tolist()
         self.labels = dataframe["label"].astype(int).tolist()
@@ -22,6 +26,7 @@ class EmailDataset(Dataset):
 
 
 def _normalise_labels(labels: pd.Series) -> pd.Series:
+    """把数字或字符串标签统一转换为 0=ham、1=spam。"""
     if pd.api.types.is_numeric_dtype(labels):
         numeric = pd.to_numeric(labels, errors="raise").astype(int)
         unexpected = sorted(set(numeric.unique()) - {0, 1})
@@ -48,13 +53,14 @@ def load_data(
     deduplicate: bool = True,
     min_chars: int = 1,
 ) -> pd.DataFrame:
-    """Load and clean a CSV containing label and content columns."""
+    """读取 CSV，清理空正文，校验标签并按需删除重复内容。"""
     path = Path(csv_path)
     if not path.is_file():
         raise FileNotFoundError(f"CSV file not found: {path}")
     if min_chars < 0:
         raise ValueError("min_chars must be non-negative")
 
+    # 只保留模型需要的两列，避免把无关字段带入训练流程。
     dataframe = pd.read_csv(path)
     required = {"label", "content"}
     missing = required - set(dataframe.columns)
@@ -62,7 +68,9 @@ def load_data(
         raise ValueError(f"CSV is missing required columns: {sorted(missing)}")
 
     dataframe = dataframe.loc[:, ["label", "content"]].copy()
+    # 先统一标签，再进行文本清理，确保异常标签尽早暴露。
     dataframe["label"] = _normalise_labels(dataframe["label"])
+    # 缺失值视为空文本，首尾空白不参与重复判断。
     dataframe["content"] = dataframe["content"].fillna("").astype(str).str.strip()
     dataframe = dataframe.loc[dataframe["content"].str.len() >= max(1, min_chars)]
     dataframe = dataframe.reset_index(drop=True)
@@ -72,11 +80,13 @@ def load_data(
     if set(dataframe["label"].unique()) != {0, 1}:
         raise ValueError("Both ham (0) and spam (1) labels are required")
 
+    # 相同正文若对应不同标签，说明数据存在冲突，不能静默保留。
     conflicting = dataframe.groupby("content")["label"].nunique()
     if (conflicting > 1).any():
         raise ValueError("Some identical contents have conflicting labels")
 
     if deduplicate:
+        # 去重必须发生在划分之前，否则同一封邮件可能跨训练集和测试集。
         dataframe = dataframe.drop_duplicates("content", keep="first")
         dataframe = dataframe.reset_index(drop=True)
 
@@ -99,12 +109,13 @@ def split_data(
     train_ratio: float = 0.8,
     validation_ratio: float = 0.1,
 ) -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame]:
-    """Create deterministic stratified train, validation and test DataFrames."""
+    """按标签分层生成可复现的训练集、验证集和测试集。"""
     if not 0 < train_ratio < 1 or not 0 < validation_ratio < 1:
         raise ValueError("Split ratios must be between 0 and 1")
     if train_ratio + validation_ratio >= 1:
         raise ValueError("train_ratio + validation_ratio must be less than 1")
 
+    # 每个标签分别打乱和切分，保证各集合的类别比例基本一致。
     rng = random.Random(seed)
     parts: dict[str, list[int]] = {"train": [], "validation": [], "test": []}
     for label in (0, 1):
@@ -112,6 +123,7 @@ def split_data(
         rng.shuffle(indices)
         if len(indices) < 3:
             raise ValueError(f"Label {label} needs at least 3 rows for a split")
+        # 验证集和测试集至少各保留一条，剩余样本进入训练集。
         train_count, validation_count, _ = _split_counts(
             len(indices), train_ratio, validation_ratio
         )
@@ -130,9 +142,10 @@ def split_data(
 
 
 def limit_data(dataframe: pd.DataFrame, limit: int, *, seed: int = 42) -> pd.DataFrame:
-    """Take a deterministic label-proportional sample for a smoke test."""
+    """按标签比例抽取固定种子的少量样本，用于快速训练验证。"""
     if limit <= 0 or limit >= len(dataframe):
         return dataframe.reset_index(drop=True)
+    # 采样只用于硬件和流程烟雾测试，不用于正式指标评估。
     rng = random.Random(seed)
     selected: list[int] = []
     remaining = limit
@@ -149,6 +162,7 @@ def limit_data(dataframe: pd.DataFrame, limit: int, *, seed: int = 42) -> pd.Dat
 
 
 def label_counts(dataframe: pd.DataFrame) -> dict[str, int]:
+    """返回可读的中文类别统计，便于日志和结果展示。"""
     counts = dataframe["label"].value_counts().sort_index()
     return {
         label_name: int(counts.get(label_id, 0))

@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+"""加载已训练检查点并执行单封邮件预测。"""
+
 import time
 from pathlib import Path
 
@@ -8,10 +10,13 @@ from transformers import AutoTokenizer
 
 from .model import BertEmailClassifier
 
+# 进程内缓存模型，避免 API 每次请求都重新加载约 400 MB 的检查点。
 _PREDICTORS: dict[tuple[str, str], "SpamPredictor"] = {}
 
 
 class SpamPredictor:
+    """封装检查点、tokenizer、设备和一次前向预测。"""
+
     def __init__(
         self,
         checkpoint_path: str | Path,
@@ -19,6 +24,7 @@ class SpamPredictor:
         device: str = "auto",
         max_length: int | None = None,
     ) -> None:
+        # 使用绝对路径作为缓存键，避免不同工作目录指向不同文件。
         self.checkpoint_path = Path(checkpoint_path).resolve()
         if not self.checkpoint_path.is_file():
             raise FileNotFoundError(f"Checkpoint not found: {self.checkpoint_path}")
@@ -28,6 +34,7 @@ class SpamPredictor:
         else:
             self.device = torch.device(device)
 
+        # 检查点仅从本地可信训练目录加载，因此允许读取其中的元数据。
         checkpoint = torch.load(
             self.checkpoint_path,
             map_location=self.device,
@@ -46,6 +53,7 @@ class SpamPredictor:
             dropout=float(checkpoint["dropout"]),
             bert_config=checkpoint["bert_config"],
         ).to(self.device)
+        # 加载最佳参数后进入推理模式，关闭 Dropout 并降低显存占用。
         self.model.load_state_dict(checkpoint["model_state_dict"])
         self.model.eval()
         self.label_names = list(checkpoint["label_names"])
@@ -53,6 +61,8 @@ class SpamPredictor:
 
     @torch.inference_mode()
     def predict(self, content: str) -> dict:
+        """返回预测标签、置信度、各类别概率和本次推理耗时。"""
+        # 计时范围只包含 tokenizer 和模型推理，不包含首次模型加载。
         started = time.perf_counter()
         encoded = self.tokenizer(
             content,
@@ -81,6 +91,7 @@ def _get_predictor(
     device: str,
     max_length: int | None,
 ) -> SpamPredictor:
+    """按检查点路径缓存预测器，并允许覆盖最大 token 长度。"""
     path = str(Path(checkpoint_path).resolve())
     key = (path, device)
     predictor = _PREDICTORS.get(key)
@@ -103,7 +114,7 @@ def bert_predict(
     device: str = "auto",
     max_length: int | None = None,
 ) -> dict:
-    """Classify one email content string with a saved BERT checkpoint."""
+    """使用已保存的 BERT 检查点判断一封邮件正文。"""
     if not isinstance(content, str) or not content.strip():
         raise ValueError("content must be a non-empty string")
     predictor = _get_predictor(model_path, device, max_length)
@@ -111,4 +122,5 @@ def bert_predict(
 
 
 def clear_predictor_cache() -> None:
+    """清空模型缓存，测试或切换检查点时可主动释放引用。"""
     _PREDICTORS.clear()

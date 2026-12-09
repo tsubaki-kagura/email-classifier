@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+"""BERT 微调、验证、测试和最佳检查点保存。"""
+
 import argparse
 import json
 import random
@@ -20,6 +22,7 @@ from .model import BertEmailClassifier, load_tokenizer
 
 
 def _seed_everything(seed: int) -> None:
+    """固定 Python、PyTorch CPU 和 CUDA 的随机状态。"""
     random.seed(seed)
     torch.manual_seed(seed)
     if torch.cuda.is_available():
@@ -27,6 +30,7 @@ def _seed_everything(seed: int) -> None:
 
 
 def _collate_batch(tokenizer: PreTrainedTokenizerBase, max_length: int):
+    """构造 DataLoader 批处理函数，把文本实时转换为 BERT 输入。"""
     def collate(batch: Sequence[tuple[str, int]]):
         texts = [item[0] for item in batch]
         labels = torch.tensor([item[1] for item in batch], dtype=torch.long)
@@ -43,10 +47,13 @@ def _collate_batch(tokenizer: PreTrainedTokenizerBase, max_length: int):
 
 
 def _move_encoded(encoded, device: torch.device):
+    """将 tokenizer 生成的每个张量移动到目标设备。"""
     return {name: value.to(device) for name, value in encoded.items()}
 
 
 def _metrics(labels: Sequence[int], predictions: Sequence[int]) -> dict[str, float]:
+    """根据二分类混淆矩阵计算 accuracy、precision、recall 和 F1。"""
+    # 约定 0=ham、1=spam，因此可直接构造 TN/FP/FN/TP。
     tn = sum(y == 0 and p == 0 for y, p in zip(labels, predictions))
     fp = sum(y == 0 and p == 1 for y, p in zip(labels, predictions))
     fn = sum(y == 1 and p == 0 for y, p in zip(labels, predictions))
@@ -97,6 +104,7 @@ def train_one_epoch(
     total_epochs: int = 1,
 ) -> float:
     model.train()
+    # CUDA 下使用混合精度；CPU 训练仍保持 float32。
     use_amp = fp16 and device.type == "cuda"
     scaler = torch.amp.GradScaler("cuda", enabled=use_amp)
     optimizer.zero_grad(set_to_none=True)
@@ -123,12 +131,14 @@ def train_one_epoch(
             loss = criterion(logits, labels)
             scaled_loss = loss / gradient_accumulation_steps
 
+        # 梯度累积：每累计若干个小批量后才真正更新一次参数。
         scaler.scale(scaled_loss).backward()
         if (
             batch_index % gradient_accumulation_steps == 0
             or batch_index == total_batches
         ):
             scaler.unscale_(optimizer)
+            # 梯度裁剪可降低偶发梯度爆炸对 BERT 微调的影响。
             torch.nn.utils.clip_grad_norm_(model.parameters(), max_grad_norm)
             scaler.step(optimizer)
             scaler.update()
@@ -150,6 +160,7 @@ def evaluate(
     dataloader: DataLoader,
     device: torch.device,
 ) -> dict[str, float]:
+    """关闭 Dropout，在验证集或测试集上执行推理并返回指标。"""
     model.eval()
     labels_all: list[int] = []
     predictions_all: list[int] = []
@@ -162,6 +173,7 @@ def evaluate(
 
 
 def _lr_lambda(total_steps: int, warmup_steps: int):
+    """生成线性预热后逐步衰减的学习率曲线。"""
     def schedule(step: int) -> float:
         if warmup_steps and step < warmup_steps:
             return step / warmup_steps
@@ -181,7 +193,7 @@ def bert_train(
     validation_ratio: float = 0.1,
     local_files_only: bool = True,
 ) -> dict:
-    """Fine-tune BERT and save the best checkpoint plus evaluation metrics."""
+    """微调 BERT，保存验证集最佳检查点并返回测试集指标。"""
     config = config or TrainingConfig()
     if config.epochs < 1:
         raise ValueError("epochs must be at least 1")
@@ -191,6 +203,7 @@ def bert_train(
     if not required.issubset(dataframe.columns):
         raise ValueError(f"DataFrame must contain columns: {sorted(required)}")
 
+    # 在数据划分和模型初始化前固定随机种子，保证实验可复现。
     _seed_everything(config.seed)
     if device == "auto":
         selected_device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
@@ -267,12 +280,14 @@ def bert_train(
         pin_memory=selected_device.type == "cuda",
     )
 
+    # 加载本地预训练 BERT，并在其池化输出上添加二分类层。
     model = BertEmailClassifier(
         bert_path,
         num_labels=len(LABEL_NAMES),
         dropout=config.dropout,
         local_files_only=local_files_only,
     ).to(selected_device)
+    # 冻结预训练参数时只更新分类层，适合低显存快速实验。
     if config.freeze_bert:
         for parameter in model.bert.parameters():
             parameter.requires_grad = False
@@ -292,6 +307,7 @@ def bert_train(
         _lr_lambda(total_steps, warmup_steps),
     )
 
+    # 使用逆类别频率权重缓解重复模板造成的不平衡。
     if config.class_weights:
         counts = Counter(train_frame["label"].tolist())
         weights = torch.tensor(
@@ -345,9 +361,12 @@ def bert_train(
             f"垃圾邮件召回率={validation_metrics['spam_recall']:.4f}"
         )
 
+        # 只根据验证集选择模型，测试集留到全部训练结束后使用。
         if validation_metrics["macro_f1"] > best_macro_f1:
             best_macro_f1 = validation_metrics["macro_f1"]
             epochs_without_improvement = 0
+            # 检查点包含网络参数、BERT 配置、标签顺序和推理长度，
+            # 因而预测阶段不依赖保存时的相对路径。
             torch.save(
                 {
                     "model_state_dict": model.state_dict(),
