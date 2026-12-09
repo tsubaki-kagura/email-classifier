@@ -1,6 +1,6 @@
 # email-classifier
 
-邮件分类器项目（开发中）。目前仓库是一个可运行的最小骨架：由 [`uv`](https://docs.astral.sh/uv/) 管理依赖与虚拟环境，入口命令为 `e`。
+邮件分类器项目（开发中）。目前仓库是一个可运行的最小骨架：由 [`uv`](https://docs.astral.sh/uv/) 管理依赖与虚拟环境，提供命令行入口 `e` 与基于 FastAPI 的接口服务。
 
 本文档主要说明**如何把项目跑起来**。
 
@@ -69,6 +69,7 @@ Hello from email-classifier!
 | `uv add <包名>` | 添加运行时依赖，并更新 `pyproject.toml` 与 `uv.lock` |
 | `uv add --dev <包名>` | 添加仅开发期使用的依赖（如 pytest、ruff） |
 | `uv lock --upgrade` | 升级锁文件中的依赖版本 |
+| `uv run uvicorn email_classifier.api:app --reload` | 启动 FastAPI 服务（开发模式，自动重载） |
 
 `e` 命令来自 [`pyproject.toml`](pyproject.toml) 的 `[project.scripts]` 配置，指向 [`src/email_classifier/__init__.py`](src/email_classifier/__init__.py) 中的 `main()`：
 
@@ -76,6 +77,76 @@ Hello from email-classifier!
 [project.scripts]
 e = "email_classifier:main"
 ```
+
+---
+
+## 启动 API 服务
+
+项目内置 FastAPI 接口服务，应用对象定义在 [`src/email_classifier/api.py`](src/email_classifier/api.py) 的 `app`，通过 uvicorn 启动：
+
+```powershell
+uv run uvicorn email_classifier.api:app --reload
+```
+
+启动成功后终端输出：
+
+```
+INFO:     Uvicorn running on http://127.0.0.1:8000 (Press CTRL+C to quit)
+INFO:     Application startup complete.
+```
+
+参数说明：
+
+| 部分 | 含义 |
+| --- | --- |
+| `email_classifier.api` | 模块路径，对应 `src/email_classifier/api.py` |
+| `app` | 模块内的 FastAPI 实例名（`app = FastAPI()`） |
+| `--reload` | 监听代码变化自动重启，仅开发时使用；部署时应去掉 |
+
+默认监听 `127.0.0.1:8000`。如需对外开放或更换端口：
+
+```powershell
+uv run uvicorn email_classifier.api:app --reload --host 0.0.0.0 --port 8080
+```
+
+### 接口文档
+
+启动后可直接在浏览器打开自动生成的文档：
+
+- Swagger UI：<http://127.0.0.1:8000/docs>
+- OpenAPI JSON：<http://127.0.0.1:8000/openapi.json>
+
+### 调用示例
+
+当前提供 `POST /v1/email/classify`，请求体为 `{"content": "邮件正文"}`。
+
+PowerShell：
+
+```powershell
+$body = '{"content": "恭喜您中奖了，请点击链接领取"}'
+Invoke-RestMethod -Uri http://127.0.0.1:8000/v1/email/classify `
+  -Method Post -ContentType 'application/json' -Body $body
+```
+
+curl：
+
+```bash
+curl -X POST http://127.0.0.1:8000/v1/email/classify \
+  -H 'Content-Type: application/json' \
+  -d '{"content": "恭喜您中奖了，请点击链接领取"}'
+```
+
+响应示例：
+
+```json
+{
+  "content": "恭喜您中奖了，请点击链接领取",
+  "duration": "3.00s",
+  "classify": "非垃圾邮件"
+}
+```
+
+> 说明：`classify` 目前是固定占位值，接口内部用 `await asyncio.sleep(3)` 模拟推理耗时，因此 `duration` 恒为 3 秒左右；接入真实模型后替换这段逻辑即可。
 
 ---
 
@@ -129,7 +200,9 @@ email_classifier/
 ├── README.md
 ├── src/
 │   └── email_classifier/
-│       └── __init__.py     # 包入口，目前仅定义 main()
+│       ├── __init__.py     # 包入口，定义 main()
+│       ├── api.py          # FastAPI 应用，提供邮件分类接口
+│       └── data.py         # 数据集加载与邮件文本解析
 └── .venv/                  # 本地虚拟环境（自动生成，不提交）
 ```
 
@@ -175,6 +248,14 @@ uv python install 3.14
 **Q：修改代码后运行结果没变化**
 
 确认改的是 `src/email_classifier/` 下的文件；`e` 入口只调用 `main()`，新增逻辑需在 `main()` 中被调用才会执行。
+
+**Q：启动 API 时提示端口 8000 已被占用**
+
+换一个端口启动，例如 `--port 8080`；或先查出占用进程：
+
+```powershell
+Get-NetTCPConnection -LocalPort 8000 -ErrorAction SilentlyContinue
+```
 
 **Q：`uv.lock` 要不要提交？**
 
