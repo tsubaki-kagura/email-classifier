@@ -1,37 +1,26 @@
-"""TREC06c 数据集加载模块。
 
-仅依赖 pandas（其余使用 Python 内置 open/字符串与 bytes.decode），
-将 ``dataset/full/index`` 中的标签与对应的无后缀邮件正文加载为 DataFrame。
-
-注意：由于不使用 base64/html 模块，base64 编码的正文和 HTML 实体不会被还原。
-"""
+from pathlib import Path
 
 import pandas as pd
 
-# __file__: .../email-classifier/src/email_classifier/data.py
-_MODULE_DIR = __file__.replace("\\", "/").rsplit("/", 1)[0]
-_PROJECT_ROOT = _MODULE_DIR.rsplit("/", 2)[0]
-DEFAULT_INDEX_PATH = _PROJECT_ROOT + "/dataset/full/index"
+# src/email_classifier/data.py -> email-classifier/
+DEFAULT_INDEX_PATH = Path('dataset/full/index')
+# 新的路径csv
+DEFAULT_CSV_PATH = Path('dataset/email_data.csv')
 
 
-def load_data(index_path=None) -> pd.DataFrame:
-    """加载 ``dataset/full/index``，返回包含 label 和 content 两列的 DataFrame。
+def load_data(index_path: str | Path | None = None) -> pd.DataFrame:
+    # 判读是否有email_data这个csv文件有就直接读就好，不存在就回退到原来的读 full/index + 逐封邮件解析
+    if DEFAULT_CSV_PATH.exists():
+        return pd.read_csv(DEFAULT_CSV_PATH, encoding="utf-8-sig")
+    #utf-8-sig这个是用 utf-8-sig 写出来的 CSV，Excel 直接双击就能正常显示中文
 
-    Args:
-        index_path: 索引文件路径，默认使用项目内的 ``dataset/full/index``。
-
-    Returns:
-        DataFrame，列为：
-            label   -- 1 表示 spam，0 表示 ham
-            content -- 清洗后的邮件正文字符串
-    """
-    index_path = (
-        DEFAULT_INDEX_PATH if index_path is None else str(index_path).replace("\\", "/")
-    )
-    base = index_path.rsplit("/", 1)[0]
+    index_file = Path(index_path) if index_path is not None else DEFAULT_INDEX_PATH
+    index_file = index_file.resolve()
+    base = index_file.parent
 
     df = pd.read_csv(
-        index_path,
+        index_file,
         sep=r"\s+",
         header=None,
         names=["label", "rel_path"],
@@ -40,8 +29,10 @@ def load_data(index_path=None) -> pd.DataFrame:
     df["label"] = df["label"].str.lower().map({"spam": 1, "ham": 0})
 
     def read_text(rel: str) -> str:
-        with open(base + "/" + rel.replace("\\", "/"), "rb") as f:
-            raw = f.read()
+        path = (base / rel).resolve()
+        if not path.exists():
+            return ""
+        raw = path.read_bytes()
         for enc in ("gb18030", "utf-8"):
             try:
                 return raw.decode(enc)
