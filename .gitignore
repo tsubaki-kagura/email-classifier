@@ -9,6 +9,9 @@ wheels/
 # Virtual environments
 .venv
 
+# JetBrains IDE 配置
+.idea/
+
 # 模型目录和数据集目录（忽略内容，保留 .gitkeep 以维持目录结构）
 models/*
 !models/.gitkeep
