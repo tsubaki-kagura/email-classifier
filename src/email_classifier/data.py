@@ -5,9 +5,15 @@ import pandas as pd
 
 # src/email_classifier/data.py -> email-classifier/
 DEFAULT_INDEX_PATH = Path('dataset/full/index')
+# 新的路径csv
+DEFAULT_CSV_PATH = Path('dataset/email_data.csv')
 
 
 def load_data(index_path: str | Path | None = None) -> pd.DataFrame:
+    # 判读是否有email_data这个csv文件有就直接读就好，不存在就回退到原来的读 full/index + 逐封邮件解析
+    if DEFAULT_CSV_PATH.exists():
+        return pd.read_csv(DEFAULT_CSV_PATH, encoding="utf-8-sig")
+    #utf-8-sig这个是用 utf-8-sig 写出来的 CSV，Excel 直接双击就能正常显示中文
 
     index_file = Path(index_path) if index_path is not None else DEFAULT_INDEX_PATH
     index_file = index_file.resolve()
