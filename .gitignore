@@ -17,3 +17,6 @@ models/*
 !models/.gitkeep
 dataset/*
 !dataset/.gitkeep
+
+# BERT 训练生成文件
+artifacts/
