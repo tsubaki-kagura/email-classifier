@@ -9,6 +9,8 @@ import time
 
 app = FastAPI()
 
+app.frontend("/", directory="frontend")
+
 
 @app.post('/v1/email/classify')
 async def classify_v1(content: Annotated[str, Body(embed=True)]):

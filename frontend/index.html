@@ -1,0 +1,116 @@
+
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="基于 FastText 和 BERT 的智能邮件分类系统">
+    <title>智能邮件分类系统</title>
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+    <div class="app">
+        <header class="topbar">
+            <div class="brand">
+                <div class="brand-icon">✉</div>
+                <div>
+                    <h1>MailGuard</h1>
+                    <p>智能邮件分类系统</p>
+                </div>
+            </div>
+            <div class="system-status">
+                <span class="status-dot"></span>
+                双模型分类平台
+            </div>
+        </header>
+
+        <main>
+            <section class="welcome">
+                <div class="welcome-tag">AI EMAIL CLASSIFICATION</div>
+                <h2>让每一封邮件都得到<span>智能识别</span></h2>
+                <p>输入邮件正文，选择分类模型，快速识别邮件类型。</p>
+            </section>
+
+            <section class="workspace">
+                <div class="section-heading">
+                    <div>
+                        <h3>邮件检测工作台</h3>
+                        <p>填写邮件内容并选择模型开始检测</p>
+                    </div>
+                    <span class="step-label">01 / CLASSIFY</span>
+                </div>
+
+                <div class="input-group">
+                    <label for="email-content">邮件正文</label>
+                    <textarea
+                        id="email-content"
+                        placeholder="请在这里粘贴邮件正文内容……"
+                        maxlength="20000"
+                    ></textarea>
+                    <div class="input-footer">
+                        <span>支持中文邮件内容</span>
+                        <span id="char-count">0 / 20000</span>
+                    </div>
+                </div>
+
+                <div class="model-section">
+                    <label>选择分类模型</label>
+                    <div class="model-options">
+                        <label class="model-card selected" id="fasttext-card">
+                            <input type="radio" name="model" value="fasttext" checked>
+                            <div class="model-icon fasttext-icon">FT</div>
+                            <div class="model-info">
+                                <strong>FastText</strong>
+                                <span>轻量高效 · 快速分类</span>
+                            </div>
+                            <span class="model-version">V1</span>
+                        </label>
+
+                        <label class="model-card" id="bert-card">
+                            <input type="radio" name="model" value="bert">
+                            <div class="model-icon bert-icon">B</div>
+                            <div class="model-info">
+                                <strong>BERT</strong>
+                                <span>深度语义 · 上下文理解</span>
+                            </div>
+                            <span class="model-version">V2</span>
+                        </label>
+                    </div>
+                </div>
+
+                <button id="classify-btn" class="classify-btn">
+                    <span>开始检测</span>
+                    <span class="button-arrow">→</span>
+                </button>
+
+                <p class="notice">检测结果由所选模型实时返回</p>
+            </section>
+
+            <section class="result-section" id="result-section">
+                <div class="section-heading">
+                    <div>
+                        <h3>分类结果</h3>
+                        <p>模型分析完成后将在这里展示</p>
+                    </div>
+                    <span class="step-label">02 / RESULT</span>
+                </div>
+
+                <div class="result-panel" id="result-panel">
+                    <div class="empty-result">
+                        <div class="empty-icon">✉</div>
+                        <strong>等待检测</strong>
+                        <p>提交邮件内容后，即可查看分类结果</p>
+                    </div>
+                </div>
+            </section>
+        </main>
+
+        <footer>
+            <p>MailGuard · 智能邮件分类系统</p>
+            <span>Powered by FastText & BERT</span>
+        </footer>
+    </div>
+
+    <script src="app.js"></script>
+</body>
+</html>
