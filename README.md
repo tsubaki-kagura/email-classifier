@@ -112,6 +112,16 @@ uv run uvicorn email_classifier.api:app --reload --host 0.0.0.0 --port 8080
 - Swagger UI：<http://127.0.0.1:8000/docs>
 - OpenAPI JSON：<http://127.0.0.1:8000/openapi.json>
 
+### Web 页面
+
+服务同时托管一个简洁的网页界面，启动后浏览器打开 <http://127.0.0.1:8000/> 即可使用：
+
+1. 在输入框中粘贴或输入邮件正文（右上角显示字数）
+2. 选择模型：fastText（`/v1`）或 BERT（`/v2`）
+3. 点击「开始检测」，结果与耗时显示在右侧面板
+
+页面文件位于 [`frontend/`](frontend)，由 [`api.py`](src/email_classifier/api.py) 中的 `app.frontend("/", directory="frontend")` 挂载到根路径。前端请求使用 `location.origin`，与页面同源，因此切换端口或通过局域网 IP 访问都无需改代码。
+
 ### 接口一览
 
 | 路径 | 模型 | 说明 |
@@ -237,6 +247,7 @@ email_classifier/
 ├── README.md
 ├── dataset/                # 语料与解析缓存（内容被忽略，仅保留 .gitkeep）
 ├── models/                 # 训练产物（被忽略，仅保留 .gitkeep）
+├── frontend/               # Web 页面（index.html、style.css、app.js）
 ├── src/
 │   └── email_classifier/
 │       ├── __init__.py     # 包入口，定义 main()

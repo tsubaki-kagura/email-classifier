@@ -1,5 +1,5 @@
 
-const API_BASE_URL = "http://192.168.15.67:8000";
+const API_BASE_URL = location.origin;
 
 const emailContent = document.getElementById("email-content");
 const charCount = document.getElementById("char-count");
