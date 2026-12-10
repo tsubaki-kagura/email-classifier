@@ -57,3 +57,15 @@ def tag_dist_analysis(labels: pd.Series):
     plt.xticks(rotation=0)  # 标签水平显示
     plt.tight_layout()  # 自动调整布局, 防止标签文本重叠
     plt.show()
+
+
+# 句子长度分析
+def sentence_length_analysis(sentences: pd.Series):
+    sentences_length = sentences.apply(len).sort_values()
+    plt.figure(figsize=(10, 4))
+    plt.hist(sentences_length, bins=30, edgecolor='black', color='steelblue')
+    plt.xlabel('length')
+    plt.ylabel('count')
+    plt.title('dist of length')
+    plt.tight_layout()  # 自动调整布局, 防止标签文本重叠
+    plt.show()
