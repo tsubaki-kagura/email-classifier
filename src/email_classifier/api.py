@@ -1,18 +1,34 @@
 from fastapi import FastAPI, Body
+from fastapi.concurrency import run_in_threadpool
 from typing import Annotated
 
-import time, asyncio
+from .fasttext_test.fasttext_predict import predict as predict_v1
+from .bert import predict_email as predict_v2
+
+import time
 
 app = FastAPI()
 
 
 @app.post('/v1/email/classify')
-async def classify(content: Annotated[str, Body(embed=True)]):
+async def classify_v1(content: Annotated[str, Body(embed=True)]):
     start_time = time.perf_counter()
-    await asyncio.sleep(3)  # 阻塞 3 秒模拟预测耗时
+    label = predict_v1(content)
     end_time = time.perf_counter()
     return {
         'content': content,
         'duration': f'{end_time - start_time:.2f}s',
-        'classify': f'非垃圾邮件'  # 先写死占个位置
+        'classify': label,
+    }
+
+
+@app.post('/v2/email/classify')
+async def classify_v2(content: Annotated[str, Body(embed=True)]):
+    start_time = time.perf_counter()
+    label = await run_in_threadpool(predict_v2, content)
+    end_time = time.perf_counter()
+    return {
+        'content': content,
+        'duration': f'{end_time - start_time:.2f}s',
+        'classify': label,
     }
