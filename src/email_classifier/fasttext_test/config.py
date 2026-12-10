@@ -42,3 +42,4 @@ if __name__ == "__main__":
     config = Config()
     for name, value in vars(config).items():
         print(f"{name:20} {value}")
+
