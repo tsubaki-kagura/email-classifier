@@ -1,6 +1,5 @@
-from email_classifier.data import load_data, sentence_length_analysis
+from email_classifier.data import load_data, sentence_length_analysis, abnormal_length_analysis
 
 
 def main() -> None:
-    data = load_data()
-    sentence_length_analysis(data['content'])
+    abnormal_length_analysis(load_data())

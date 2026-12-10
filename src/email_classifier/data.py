@@ -2,6 +2,11 @@ from pathlib import Path
 
 import pandas as pd
 import matplotlib.pyplot as plt
+import numpy as np
+import seaborn as sns
+
+plt.rcParams['font.sans-serif'] = ['SimHei']  # 用黑体显示中文
+plt.rcParams['axes.unicode_minus'] = False  # 负号正常显示
 
 # 默认数据路径和处理后 csv 数据路径
 default_index_file_path = 'dataset/full/index'
@@ -68,4 +73,39 @@ def sentence_length_analysis(sentences: pd.Series):
     plt.ylabel('count')
     plt.title('dist of length')
     plt.tight_layout()  # 自动调整布局, 防止标签文本重叠
+    plt.show()
+
+
+def abnormal_length_analysis(data: pd.DataFrame):
+    data['length'] = data['content'].apply(len)
+
+    # 1. 依然计算异常阈值
+    stats = data.groupby('label')['length'].quantile([0.25, 0.75]).unstack()
+    stats.columns = ['q1', 'q3']
+    stats['upper'] = stats['q3'] + 1.5 * (stats['q3'] - stats['q1'])
+    data = data.join(stats, on='label')
+    data['flag'] = np.where(data['length'] > data['upper'], '异常', '正常')
+
+    # 2. 画图：箱线图不显示自带离群点
+    fig, ax = plt.subplots(figsize=(12, 6))
+    sns.boxplot(
+        data=data, x='label', y='length', ax=ax,
+        showfliers=False,  # 关键：隐藏自带的异常点
+        color='lightblue'
+    )
+
+    # 3. 用 stripplot 画出所有点，并给异常点上色
+    sns.stripplot(
+        data=data, x='label', y='length',
+        hue='flag', hue_order=['正常', '异常'],
+        palette={ '正常': 'steelblue', '异常': 'red' },
+        size=3, jitter=0.2, alpha=0.6, ax=ax
+    )
+
+    ax.set_yscale('log')
+    ax.set_xlabel('标签')
+    ax.set_ylabel('句子长度（log）')
+    ax.set_title('各标签句子长度分布')
+    plt.xticks(rotation=45, ha='right')
+    plt.tight_layout()
     plt.show()
