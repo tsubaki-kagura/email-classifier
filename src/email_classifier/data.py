@@ -1,6 +1,7 @@
 from pathlib import Path
 
 import pandas as pd
+import matplotlib.pyplot as plt
 
 # 默认数据路径和处理后 csv 数据路径
 default_index_file_path = 'dataset/full/index'
@@ -44,3 +45,15 @@ def load_data(data_path: str = default_index_file_path) -> pd.DataFrame:
     index_file.to_csv(default_csv_file_path, encoding='utf-8', index=False)
 
     return index_file
+
+
+# 标签分布分析
+def tag_dist_analysis(labels: pd.Series):
+    counts = labels.value_counts()
+    counts.rename({ 1: 'spam', 0: 'ham' }).plot(kind='bar')
+    plt.xlabel('label')
+    plt.ylabel('count')
+    plt.title('dist of label')
+    plt.xticks(rotation=0)  # 标签水平显示
+    plt.tight_layout()  # 自动调整布局, 防止标签文本重叠
+    plt.show()
