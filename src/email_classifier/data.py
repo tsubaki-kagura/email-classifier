@@ -82,7 +82,7 @@ def abnormal_length_analysis(data: pd.DataFrame):
     # 1. 依然计算异常阈值
     stats = data.groupby('label')['length'].quantile([0.25, 0.75]).unstack()
     stats.columns = ['q1', 'q3']
-    stats['upper'] = stats['q3'] + 1.5 * (stats['q3'] - stats['q1'])
+    stats['upper'] = stats['q3'] + 5 * (stats['q3'] - stats['q1'])
     data = data.join(stats, on='label')
     data['flag'] = np.where(data['length'] > data['upper'], '异常', '正常')
 
