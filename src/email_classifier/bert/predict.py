@@ -2,6 +2,8 @@ from __future__ import annotations
 
 """加载已训练检查点并执行单封邮件预测。"""
 
+import os
+import threading
 import time
 from pathlib import Path
 
@@ -12,6 +14,16 @@ from .model import BertEmailClassifier
 
 # 进程内缓存模型，避免 API 每次请求都重新加载约 400 MB 的检查点。
 _PREDICTORS: dict[tuple[str, str], "SpamPredictor"] = {}
+_PREDICTOR_LOCK = threading.Lock()
+
+# 默认从团队仓库的 models 目录读取；该目录已被 .gitignore 忽略。
+_PROJECT_ROOT = Path(__file__).resolve().parents[3]
+DEFAULT_MODEL_PATH = Path(
+    os.environ.get(
+        "BERT_MODEL_CHECKPOINT",
+        _PROJECT_ROOT / "models" / "bert-email-classifier" / "best_model.pt",
+    )
+).expanduser()
 
 
 class SpamPredictor:
@@ -91,36 +103,72 @@ def _get_predictor(
     device: str,
     max_length: int | None,
 ) -> SpamPredictor:
-    """按检查点路径缓存预测器，并允许覆盖最大 token 长度。"""
+    """按检查点路径缓存预测器，并允许多个请求安全地共享模型。"""
     path = str(Path(checkpoint_path).resolve())
     key = (path, device)
-    predictor = _PREDICTORS.get(key)
-    if predictor is None or (
-        max_length is not None and predictor.max_length != max_length
-    ):
-        predictor = SpamPredictor(
-            path,
-            device=device,
-            max_length=max_length,
-        )
-        _PREDICTORS[key] = predictor
-    return predictor
+    with _PREDICTOR_LOCK:
+        predictor = _PREDICTORS.get(key)
+        if predictor is None or (
+            max_length is not None and predictor.max_length != max_length
+        ):
+            predictor = SpamPredictor(
+                path,
+                device=device,
+                max_length=max_length,
+            )
+            _PREDICTORS[key] = predictor
+        return predictor
 
 
 def bert_predict(
     content: str,
-    model_path: str | Path,
+    model_path: str | Path | None = None,
     *,
     device: str = "auto",
     max_length: int | None = None,
 ) -> dict:
-    """使用已保存的 BERT 检查点判断一封邮件正文。"""
+    """使用 BERT 检查点判断一封邮件正文。
+
+    参数:
+        content: 待分类的邮件正文。
+        model_path: 检查点路径；省略时使用 BERT_MODEL_CHECKPOINT
+            或 models/bert-email-classifier/best_model.pt。
+        device: auto、cpu 或 cuda。
+        max_length: 可覆盖检查点中保存的最大 token 长度。
+
+    返回:
+        包含 label、confidence、probabilities 和 duration 的字典。
+    """
     if not isinstance(content, str) or not content.strip():
         raise ValueError("content must be a non-empty string")
-    predictor = _get_predictor(model_path, device, max_length)
+    checkpoint = Path(model_path or DEFAULT_MODEL_PATH).expanduser()
+    if not checkpoint.is_file():
+        raise FileNotFoundError(
+            f"BERT checkpoint not found: {checkpoint}. "
+            "Place it in models/bert-email-classifier/ or set BERT_MODEL_CHECKPOINT."
+        )
+    predictor = _get_predictor(checkpoint, device, max_length)
     return predictor.predict(content)
+
+
+def predict_email(
+    content: str,
+    *,
+    model_path: str | Path | None = None,
+    device: str = "auto",
+    max_length: int | None = None,
+) -> dict:
+    """团队统一调用入口，只返回“垃圾邮件”或“正常邮件”。"""
+    result = bert_predict(
+        content,
+        model_path=model_path,
+        device=device,
+        max_length=max_length,
+    )
+    return "垃圾邮件" if result["label"] == "spam" else "正常邮件"
 
 
 def clear_predictor_cache() -> None:
     """清空模型缓存，测试或切换检查点时可主动释放引用。"""
-    _PREDICTORS.clear()
+    with _PREDICTOR_LOCK:
+        _PREDICTORS.clear()

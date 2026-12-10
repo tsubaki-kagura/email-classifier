@@ -8,7 +8,7 @@
 避免其他组员只导入数据分析模块时也触发 BERT 初始化。
 """
 
-__all__ = ["bert_predict", "bert_train", "load_data"]
+__all__ = ["bert_predict", "bert_train", "load_data", "predict_email"]
 
 
 def bert_train(*args, **kwargs):
@@ -21,6 +21,13 @@ def bert_train(*args, **kwargs):
 def bert_predict(*args, **kwargs):
     """延迟导入预测实现，实际逻辑位于 predict.py。"""
     from .predict import bert_predict as implementation
+
+    return implementation(*args, **kwargs)
+
+
+def predict_email(*args, **kwargs):
+    """团队统一预测入口；默认只需要传入邮件正文。"""
+    from .predict import predict_email as implementation
 
     return implementation(*args, **kwargs)
 
